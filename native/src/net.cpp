@@ -3,8 +3,11 @@
 #include <windows.h>
 #include <winhttp.h>
 
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <mutex>
 
 #include "json.h"
@@ -164,7 +167,6 @@ ProcResult runProcess(const std::wstring& cmdline, int timeoutMs) {
         } else {
             DWORD wait = WaitForSingleObject(pi.hProcess, 25);
             if (wait == WAIT_OBJECT_0) {
-                // Drain whatever is left.
                 for (;;) {
                     char buf[8192];
                     DWORD got = 0;
@@ -193,19 +195,36 @@ ProcResult runProcess(const std::wstring& cmdline, int timeoutMs) {
 
 // --- mpv IPC --------------------------------------------------------------
 
+namespace {
+struct ReplyBox {
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::map<long long, std::string> lines;
+};
+} // namespace
+
 bool MpvIpc::connect(const std::wstring& pipePath, int timeoutMs) {
     close();
+    if (!replies_) replies_ = new ReplyBox;
+
     DWORD start = GetTickCount();
     for (;;) {
-        HANDLE h = CreateFileW(pipePath.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0,
-                               nullptr);
+        HANDLE h = CreateFileW(pipePath.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                               FILE_FLAG_OVERLAPPED, nullptr);
         if (h != INVALID_HANDLE_VALUE) {
             pipe_ = (void*)h;
             stop_ = false;
             thread_ = (void*)CreateThread(nullptr, 0, (LPTHREAD_START_ROUTINE)&MpvIpc::readerThunk, this, 0,
                                           nullptr);
             logLine("mpv pipe connected");
-            return true;
+            // Prove the channel works before anything depends on it.
+            std::string err, data;
+            if (cmd({"get_property", "idle"}, &err, &data, 5000)) {
+                logLine("mpv pipe answered (idle=%s)", data.c_str());
+                return true;
+            }
+            logLine("mpv pipe opened but did not answer: %s", err.c_str());
+            return true; // the pipe is open; the caller will see command errors
         }
         if ((int)(GetTickCount() - start) > timeoutMs) return false;
         Sleep(80);
@@ -214,12 +233,13 @@ bool MpvIpc::connect(const std::wstring& pipePath, int timeoutMs) {
 
 void MpvIpc::close() {
     stop_ = true;
-    if (pipe_ != (void*)(intptr_t)-1) {
+    if (pipe_) {
+        CancelIoEx((HANDLE)pipe_, nullptr);
         CloseHandle((HANDLE)pipe_);
-        pipe_ = (void*)(intptr_t)-1;
+        pipe_ = nullptr;
     }
     if (thread_) {
-        WaitForSingleObject((HANDLE)thread_, 500);
+        WaitForSingleObject((HANDLE)thread_, 1000);
         CloseHandle((HANDLE)thread_);
         thread_ = nullptr;
     }
@@ -231,35 +251,129 @@ unsigned long __stdcall MpvIpc::readerThunk(void* self) {
 }
 
 void MpvIpc::readerLoop() {
-    // Drain replies so mpv never blocks writing them.
-    std::string buf;
-    for (;;) {
-        if (stop_ || pipe_ == (void*)(intptr_t)-1) break;
-        char chunk[1024];
+    std::string acc;
+    while (!stop_) {
+        if (!pipe_) break;
+        char buf[4096];
+        OVERLAPPED ov{};
+        ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         DWORD got = 0;
-        if (!ReadFile((HANDLE)pipe_, chunk, sizeof chunk, &got, nullptr) || got == 0) {
+        BOOL ok = ReadFile((HANDLE)pipe_, buf, sizeof buf, &got, &ov);
+        if (!ok) {
+            DWORD e = GetLastError();
+            if (e == ERROR_IO_PENDING) {
+                DWORD w = WaitForSingleObject(ov.hEvent, 200);
+                if (w != WAIT_OBJECT_0) {
+                    CancelIoEx((HANDLE)pipe_, &ov);
+                    CloseHandle(ov.hEvent);
+                    continue;
+                }
+                if (!GetOverlappedResult((HANDLE)pipe_, &ov, &got, FALSE)) {
+                    CloseHandle(ov.hEvent);
+                    break;
+                }
+            } else {
+                CloseHandle(ov.hEvent);
+                break;
+            }
+        }
+        CloseHandle(ov.hEvent);
+        if (got == 0) {
             Sleep(20);
             continue;
         }
-        buf.append(chunk, got);
+        acc.append(buf, got);
         size_t nl;
-        while ((nl = buf.find('\n')) != std::string::npos) {
-            buf.erase(0, nl + 1);
+        while ((nl = acc.find('\n')) != std::string::npos) {
+            std::string line = acc.substr(0, nl);
+            acc.erase(0, nl + 1);
+            handleLine(line);
         }
-        if (buf.size() > 65536) buf.clear();
+        if (acc.size() > 65536) acc.clear();
     }
 }
 
-bool MpvIpc::cmd(const std::vector<std::string>& args) {
-    if (pipe_ == (void*)(intptr_t)-1) return false;
+void MpvIpc::handleLine(const std::string& line) {
+    ReplyBox* box = (ReplyBox*)replies_;
+    if (!box || line.empty()) return;
+    JVal v;
+    if (!jsonParse(line, v)) return;
+    const JVal* rid = v.get("request_id");
+    if (!rid || rid->type != JVal::Num) return;
+    std::lock_guard<std::mutex> lock(box->mutex);
+    box->lines[(long long)rid->num] = line;
+    box->cv.notify_all();
+}
+
+bool MpvIpc::cmd(const std::vector<std::string>& args, std::string* err, std::string* data, int timeoutMs) {
+    if (!pipe_) {
+        if (err) *err = "player is not running";
+        return false;
+    }
+    long long id = nextId_++;
     std::string line = "{\"command\":[";
     for (size_t i = 0; i < args.size(); ++i) {
         if (i) line += ",";
         line += "\"" + jsonEscape(args[i]) + "\"";
     }
-    line += "]}\n";
+    line += "],\"request_id\":" + std::to_string(id) + "}\n";
+
+    OVERLAPPED ov{};
+    ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     DWORD written = 0;
-    BOOL ok = WriteFile((HANDLE)pipe_, line.data(), (DWORD)line.size(), &written, nullptr);
-    if (!ok) logLine("mpv pipe write failed (%lu)", GetLastError());
-    return ok != FALSE;
+    BOOL ok = WriteFile((HANDLE)pipe_, line.data(), (DWORD)line.size(), &written, &ov);
+    if (!ok) {
+        DWORD e = GetLastError();
+        if (e == ERROR_IO_PENDING) {
+            ok = GetOverlappedResult((HANDLE)pipe_, &ov, &written, TRUE);
+        } else {
+            CloseHandle(ov.hEvent);
+            if (err) *err = "write failed (" + std::to_string(e) + ")";
+            logLine("mpv command failed to send: %s", args.empty() ? "" : args[0].c_str());
+            return false;
+        }
+    }
+    CloseHandle(ov.hEvent);
+    if (!ok || written != line.size()) {
+        if (err) *err = "write incomplete";
+        logLine("mpv command write incomplete: %s", args.empty() ? "" : args[0].c_str());
+        return false;
+    }
+
+    ReplyBox* box = (ReplyBox*)replies_;
+    if (!box) {
+        if (err) *err = "no reply channel";
+        return false;
+    }
+    std::string reply;
+    {
+        std::unique_lock<std::mutex> lock(box->mutex);
+        if (!box->cv.wait_for(lock, std::chrono::milliseconds(timeoutMs),
+                              [&] { return box->lines.count(id) > 0; })) {
+            if (err) *err = "the player did not answer";
+            logLine("mpv command timed out: %s", args.empty() ? "" : args[0].c_str());
+            return false;
+        }
+        reply = box->lines[id];
+        box->lines.erase(id);
+    }
+
+    JVal r;
+    std::string result = "unknown";
+    if (jsonParse(reply, r)) {
+        if (const JVal* e = r.get("error")) {
+            if (e->type == JVal::Str) result = e->str;
+        }
+        if (data) {
+            if (const JVal* d = r.get("data")) {
+                if (d->type == JVal::Str) *data = d->str;
+                else if (d->type == JVal::Num) *data = std::to_string((long long)d->num);
+                else if (d->type == JVal::Bool) *data = d->b ? "yes" : "no";
+            }
+        }
+    }
+    bool good = (result == "success");
+    if (!good && err) *err = result;
+    logLine("mpv command %s -> %s", args.empty() ? "" : args[0].c_str(), result.c_str());
+    return good;
 }

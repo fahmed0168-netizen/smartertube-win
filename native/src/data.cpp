@@ -544,6 +544,11 @@ bool resolveStream(const std::string& videoId, const std::string& quality, std::
     while (pos <= pr.out.size()) {
         size_t nl = pr.out.find('\n', pos);
         std::string line = pr.out.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+        // Windows pipes end lines with \r\n; a URL with a stray \r is rejected
+        // by the player's HTTP client, so trim every kind of trailing space.
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) {
+            line.pop_back();
+        }
         if (line.rfind("http", 0) == 0) urls.push_back(line);
         if (nl == std::string::npos) break;
         pos = nl + 1;

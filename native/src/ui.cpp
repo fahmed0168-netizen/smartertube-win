@@ -277,6 +277,7 @@ struct App {
     HANDLE mpvProc = nullptr;
     MpvIpc* ipc = nullptr;
     int comboIndex = 0;
+    int comboAttempt = 0;
     std::string pendingVideoId;  // what we asked mpv to play
 
     // shorts
@@ -310,11 +311,7 @@ std::wstring mpvPipeName() {
 }
 
 void killMpv() {
-    if (A.ipc) {
-        A.ipc->close();
-        delete A.ipc;
-        A.ipc = nullptr;
-    }
+    if (A.ipc) A.ipc->close();
     if (A.mpvProc) {
         TerminateProcess(A.mpvProc, 0);
         CloseHandle(A.mpvProc);
@@ -333,10 +330,13 @@ struct Combo {
 // Tried in order until one stays alive. The first is the classic combination
 // for DirectX 10-era cards, which cannot use the d3d11 path Chromium needs.
 const Combo kCombos[] = {
-    {L"opengl + dxva2", L"--vo=gpu --gpu-api=opengl --hwdec=dxva2"},
-    {L"d3d11 + dxva2", L"--vo=gpu --gpu-api=d3d11 --hwdec=dxva2"},
-    {L"opengl, software decode", L"--vo=gpu --gpu-api=opengl --hwdec=no"},
-    {L"mpv defaults", L""},
+    // vo=direct3d is the one proven to render on a GeForce 210; dxva2-copy is
+    // tried first because the direct (zero-copy) device could not be created
+    // there. Then plain dxva2, then the gpu path, then software.
+    {L"direct3d + dxva2-copy", L"--vo=direct3d --hwdec=dxva2-copy"},
+    {L"direct3d + dxva2", L"--vo=direct3d --hwdec=dxva2"},
+    {L"gpu(opengl) + dxva2-copy", L"--vo=gpu --gpu-api=opengl --hwdec=dxva2-copy"},
+    {L"direct3d, software decode", L"--vo=direct3d --hwdec=no"},
 };
 
 bool startMpv(int comboIndex) {
@@ -349,7 +349,7 @@ bool startMpv(int comboIndex) {
     wchar_t wid[32];
     swprintf(wid, 32, L"--wid=%llu", (unsigned long long)(uintptr_t)A.videoChild);
 
-    std::wstring cmd = L"\"" + utf8ToWide(mpv) + L"\" --no-config --idle=yes --force-window=no --osc=no "
+    std::wstring cmd = L"\"" + utf8ToWide(mpv) + L"\" --no-config --idle=yes --force-window=no --osc=no --ytdl=no "
                        L"--input-default-bindings=no --input-ipc-server=\"" + mpvPipeName() + L"\" " + wid +
                        L" --cache=yes --cache-secs=30 --volume=" + utf8ToWide(std::to_string(g_settings.volume)) +
                        L" --log-file=\"" + (dataDir() + L"\\logs\\mpv.log") + L"\" --title=SmarterTube ";
@@ -387,13 +387,17 @@ bool mpvAlive() {
 // Loads a stream into mpv, starting it (and falling back through the renderer
 // combinations) when needed.
 void playResolved(const VideoItem& item, const std::vector<std::string>& urls, bool loop) {
-    if (urls.empty()) return;
-    if (!A.ipc || !mpvAlive()) {
+    if (urls.empty()) {
+        A.error = L"No stream to play.";
+        return;
+    }
+    if (!A.ipc) A.ipc = new MpvIpc();
+    if (!A.ipc->alive() || !mpvAlive()) {
         bool ok = false;
-        for (int i = 0; i < 4 && !ok; ++i) {
+        for (int i = A.comboAttempt; i < 4 && !ok; ++i) {
             ok = startMpv(i);
             if (ok) {
-                Sleep(200);
+                Sleep(150);
                 if (!mpvAlive()) {
                     logLine("mpv exited at once with combo %d", i);
                     killMpv();
@@ -402,25 +406,87 @@ void playResolved(const VideoItem& item, const std::vector<std::string>& urls, b
             }
         }
         if (!ok) {
-            A.error = L"mpv would not start. The log has the details.";
+            A.error = L"The player would not start. The log has the details.";
+            A.playing = false;
             return;
         }
     }
-    A.ipc->cmd({"set", "loop-file", loop ? "inf" : "no"});
-    A.ipc->cmd({"set", "mute", A.muted ? "yes" : "no"});
-    if (urls.size() > 1) {
-        // Separate audio track: mpv takes it as an audio file for the video.
-        A.ipc->cmd({"set", "audio-file", urls[1]});
-    } else {
-        A.ipc->cmd({"set", "audio-file", ""});
+
+    std::string err;
+    if (!A.ipc->cmd({"set", "loop-file", loop ? "inf" : "no"}, &err)) {
+        A.error = utf8ToWide("Could not talk to the player: " + err);
+        A.playing = false;
+        InvalidateRect(A.hwnd, nullptr, FALSE);
+        return;
     }
-    A.ipc->cmd({"loadfile", urls[0], "replace"});
-    A.ipc->cmd({"set", "pause", "no"});
+    A.ipc->cmd({"set", "mute", A.muted ? "yes" : "no"}, &err);
+    if (urls.size() > 1) {
+        if (!A.ipc->cmd({"set", "audio-file", urls[1]}, &err)) {
+            logLine("audio track not accepted: %s", err.c_str());
+        }
+    }
+    if (!A.ipc->cmd({"loadfile", urls[0], "replace"}, &err)) {
+        A.error = utf8ToWide("The player refused the video: " + err);
+        logLine("loadfile failed for %s: %s", item.id.c_str(), err.c_str());
+        A.playing = false;
+        InvalidateRect(A.hwnd, nullptr, FALSE);
+        return;
+    }
+    A.ipc->cmd({"set", "pause", "no"}, &err);
+
     A.playingId = item.id;
     A.playingTitle = item.title;
     A.playing = true;
     A.paused = false;
     A.pendingVideoId.clear();
+    A.error.clear();
+
+    // A loaded file is not a picture on screen. Ask the player whether its
+    // video output is actually configured, and report honestly when it is not.
+    workPost([] {
+        std::string derr, data, fmt;
+        bool onScreen = false;
+        for (int i = 0; i < 40; ++i) {
+            if (!A.ipc) break;
+            if (A.ipc->cmd({"get_property", "vo-configured"}, &derr, &data, 2000) && data == "yes") {
+                onScreen = true;
+                A.ipc->cmd({"get_property", "video-format"}, &derr, &fmt, 2000);
+                break;
+            }
+            Sleep(150);
+        }
+        uiPost([onScreen, fmt] {
+            if (onScreen) {
+                logLine("video output configured, format %s", fmt.c_str());
+                A.status.clear();
+                A.error.clear();
+                InvalidateRect(A.hwnd, nullptr, FALSE);
+                return;
+            }
+            logLine("no picture with combo %d", A.comboAttempt);
+            if (A.comboAttempt + 1 < 4) {
+                A.comboAttempt++;
+                std::string id = A.playingId;
+                std::string title = A.playingTitle;
+                bool loop = (A.view == View::Shorts);
+                killMpv();
+                auto it = A.urlCache.find(id);
+                if (!id.empty() && it != A.urlCache.end() && !it->second.empty()) {
+                    VideoItem again;
+                    again.id = id;
+                    again.title = title;
+                    A.playing = false;
+                    playResolved(again, it->second, loop);
+                    return;
+                }
+            }
+            A.error = L"The video loaded but the player could not put a picture on screen. "
+                      L"Try another quality, or press Update yt-dlp. The log has the player's reason.";
+            InvalidateRect(A.hwnd, nullptr, FALSE);
+        });
+    });
+
+    InvalidateRect(A.hwnd, nullptr, FALSE);
 }
 
 void startPlayback(const VideoItem& item, bool loop) {
@@ -851,6 +917,9 @@ void showVideo(int index, bool shorts) {
     const VideoItem& item = list[index];
     A.view = shorts ? View::Shorts : View::Player;
     if (shorts) A.shortIndex = index;
+    A.comboAttempt = 0;
+    placeVideoChild();
+    UpdateWindow(A.hwnd);
     InvalidateRect(A.hwnd, nullptr, FALSE);
 
     auto it = A.urlCache.find(item.id);
@@ -1352,6 +1421,10 @@ HWND uiCreateWindow(HINSTANCE inst, int showCmd) {
 
 void uiShutdown() {
     killMpv();
+    if (A.ipc) {
+        delete A.ipc;
+        A.ipc = nullptr;
+    }
     {
         std::lock_guard<std::mutex> lock(g_thumbMutex);
         for (auto& kv : g_thumbs) DeleteObject(kv.second);
