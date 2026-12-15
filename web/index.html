@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmarterTube</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1e222b;
+    --line: #262b36;
+    --text: #e8ecf3;
+    --muted: #98a2b3;
+    --accent: #ff4d4d;
+    --accent-2: #ffb020;
+    --ok: #3ecf8e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(15,17,21,.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+    padding: 12px 18px;
+    display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; letter-spacing: .2px; }
+  .dot { width: 12px; height: 12px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 0 3px rgba(255,77,77,.15); }
+  .brand small { color: var(--muted); font-weight: 500; font-size: 11px; margin-left: 4px; }
+  form.search { display: flex; flex: 1 1 320px; gap: 8px; min-width: 240px; }
+  input[type=search] {
+    flex: 1; min-width: 0;
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 9px;
+    padding: 10px 13px; font-size: 15px; outline: none;
+  }
+  input[type=search]:focus { border-color: #3a4152; background: #1a1e26; }
+  button {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 9px;
+    padding: 10px 14px; font-size: 14px; cursor: pointer;
+    transition: background .12s, border-color .12s;
+  }
+  button:hover { background: #262b36; border-color: #333a48; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #ff6262; }
+  button:disabled { opacity: .5; cursor: default; }
+  .spacer { flex: 1; }
+  .control { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
+  select {
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; font-size: 13px; outline: none;
+  }
+  main { flex: 1; padding: 18px; }
+  .banner {
+    display: none;
+    margin: 0 0 16px; padding: 12px 14px;
+    border: 1px solid #5a2a2a; background: #241416; color: #ffd7d7;
+    border-radius: 10px; font-size: 14px;
+  }
+  .banner.show { display: block; }
+  .banner.info { border-color: #2a4a5a; background: #14202a; color: #d6ecff; }
+  .banner code { background: rgba(255,255,255,.06); padding: 1px 5px; border-radius: 5px; }
+  .banner pre { margin: 8px 0 0; white-space: pre-wrap; font-size: 12px; color: #c9d3e0; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  .grid {
+    display: grid; gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    overflow: hidden; cursor: pointer; display: flex; flex-direction: column;
+    transition: transform .12s, border-color .12s, background .12s;
+  }
+  .card:hover { transform: translateY(-2px); border-color: #38404f; background: #1a1e26; }
+  .thumb { position: relative; aspect-ratio: 16 / 9; background: #0b0d11; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .badge {
+    position: absolute; right: 6px; bottom: 6px;
+    background: rgba(0,0,0,.82); color: #fff; font-size: 12px;
+    padding: 2px 6px; border-radius: 5px; font-variant-numeric: tabular-nums;
+  }
+  .badge.live { background: var(--accent); font-weight: 600; }
+  .meta { padding: 10px 12px 13px; display: flex; flex-direction: column; gap: 4px; }
+  .title { font-size: 14px; font-weight: 600; line-height: 1.32; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 18px; }
+  .chip { padding: 7px 12px; font-size: 13px; border-radius: 999px; color: var(--muted); }
+  .chip:hover { color: var(--text); }
+  .empty { color: var(--muted); text-align: center; padding: 60px 20px; font-size: 15px; }
+  .skeleton { border-radius: 12px; background: linear-gradient(90deg,#171a21,#1d222b,#171a21); background-size: 200% 100%; animation: sh 1.2s linear infinite; aspect-ratio: 16/11; }
+  @keyframes sh { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+  footer {
+    position: sticky; bottom: 0;
+    background: rgba(23,26,33,.96); backdrop-filter: blur(8px);
+    border-top: 1px solid var(--line);
+    padding: 10px 18px; display: flex; gap: 12px; align-items: center; font-size: 13px;
+  }
+  .now { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+  .pulse { width: 9px; height: 9px; border-radius: 50%; background: #444; flex: none; }
+  .pulse.on { background: var(--ok); box-shadow: 0 0 0 3px rgba(62,207,142,.18); }
+  .now-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now-meta { color: var(--muted); white-space: nowrap; }
+  .keys { color: var(--muted); font-size: 12px; }
+  kbd {
+    background: #232833; border: 1px solid #313846; border-bottom-width: 2px;
+    border-radius: 5px; padding: 1px 5px; font: 11px/1.4 ui-monospace, Consolas, monospace;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span>SmarterTube<small id="ver">for Windows</small></div>
+  <form class="search" id="searchForm">
+    <input id="q" type="search" placeholder="Search YouTube" autocomplete="off" autofocus>
+    <button class="primary" type="submit">Search</button>
+  </form>
+  <div class="spacer"></div>
+  <label class="control">Quality
+    <select id="quality">
+      <option value="1080">1080p</option>
+      <option value="720">720p</option>
+      <option value="480">480p</option>
+      <option value="360">360p</option>
+    </select>
+  </label>
+  <button type="button" id="updateBtn" title="Update the yt-dlp extractor">Update yt-dlp</button>
+</header>
+
+<main>
+  <div class="banner" id="banner"></div>
+  <p class="hint" id="hint">Search for anything on YouTube.</p>
+  <div class="chips" id="chips">
+    <button type="button" class="chip">music</button>
+    <button type="button" class="chip">football highlights</button>
+    <button type="button" class="chip">documentaries</button>
+    <button type="button" class="chip">learning to code</button>
+    <button type="button" class="chip">relaxing music</button>
+  </div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<footer>
+  <div class="now">
+    <span class="pulse" id="pulse"></span>
+    <span class="now-title" id="nowTitle">Nothing playing</span>
+    <span class="now-meta" id="nowMeta"></span>
+  </div>
+  <span class="keys"><kbd>Space</kbd> pause &nbsp;<kbd>&larr;</kbd><kbd>&rarr;</kbd> seek &nbsp;<kbd>F</kbd> fullscreen</span>
+  <button type="button" id="stopBtn" disabled>Stop</button>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const grid = $('grid');
+const banner = $('banner');
+
+function showBanner(html, info) {
+  banner.innerHTML = html;
+  banner.className = 'banner show' + (info ? ' info' : '');
+}
+function hideBanner() { banner.className = 'banner'; }
+
+function fmtDur(s) {
+  if (!s) return '';
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
+}
+function fmtViews(v) {
+  if (!v) return '';
+  if (v >= 1e9) return (v / 1e9).toFixed(1).replace('.0','') + 'B views';
+  if (v >= 1e6) return (v / 1e6).toFixed(1).replace('.0','') + 'M views';
+  if (v >= 1e3) return Math.round(v / 1e3) + 'K views';
+  return v + ' views';
+}
+
+function skeletons(n) {
+  grid.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('div');
+    d.className = 'skeleton';
+    grid.appendChild(d);
+  }
+}
+
+function render(items) {
+  $('chips').style.display = 'none';
+  grid.innerHTML = '';
+  if (!items || !items.length) {
+    grid.innerHTML = '<div class="empty">Nothing found.</div>';
+    return;
+  }
+  for (const it of items) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="thumb">
+        <img loading="lazy" src="${it.thumb}" alt="">
+        ${it.live ? '<span class="badge live">LIVE</span>'
+                  : (it.duration ? `<span class="badge">${fmtDur(it.duration)}</span>` : '')}
+      </div>
+      <div class="meta">
+        <div class="title">${escapeHtml(it.title || '')}</div>
+        <div class="sub">${escapeHtml(it.channel || '')}</div>
+        <div class="sub">${fmtViews(it.views)}</div>
+      </div>`;
+    card.querySelector('img').onerror = (e) => { e.target.style.visibility = 'hidden'; };
+    card.onclick = () => play(it, card);
+    grid.appendChild(card);
+  }
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  return res.json();
+}
+
+async function play(item, card) {
+  hideBanner();
+  const prev = document.querySelector('.card.busy');
+  if (prev) prev.classList.remove('busy');
+  card.style.outline = '2px solid var(--accent)';
+  $('nowTitle').textContent = 'Starting: ' + item.title;
+  $('nowMeta').textContent = '';
+  const r = await api('/api/play', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(item)
+  });
+  card.style.outline = '';
+  if (!r.ok) {
+    showBanner('<b>Could not play that.</b><br>' + escapeHtml(r.error || 'unknown error') +
+      '<br><br>Try another quality setting, or press Update yt-dlp. The full log is in the black window.');
+    $('nowTitle').textContent = 'Nothing playing';
+    return;
+  }
+  $('nowTitle').textContent = item.title;
+  $('nowMeta').textContent = 'mpv window, ' + r.renderer;
+  $('stopBtn').disabled = false;
+}
+
+$('searchForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if (!q) return;
+  hideBanner();
+  $('hint').textContent = 'Searching for "' + q + '"...';
+  skeletons(8);
+  const r = await api('/api/search?q=' + encodeURIComponent(q));
+  if (!r.ok) {
+    grid.innerHTML = '';
+    showBanner('<b>Search failed.</b><br>' + escapeHtml(r.error || ''));
+    $('hint').textContent = '';
+    return;
+  }
+  $('hint').textContent = 'Results for "' + r.query + '"';
+  render(r.items);
+};
+
+$('stopBtn').onclick = async () => {
+  await api('/api/stop', { method: 'POST' });
+  $('nowTitle').textContent = 'Nothing playing';
+  $('nowMeta').textContent = '';
+  $('stopBtn').disabled = true;
+};
+
+$('updateBtn').onclick = async () => {
+  $('updateBtn').disabled = true;
+  $('updateBtn').textContent = 'Updating...';
+  const r = await api('/api/update-ytdlp', { method: 'POST' });
+  $('updateBtn').disabled = false;
+  $('updateBtn').textContent = 'Update yt-dlp';
+  showBanner('<b>yt-dlp update</b><pre>' + escapeHtml(r.output || (r.ok ? 'already current' : 'failed')) + '</pre>', true);
+};
+
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.onclick = () => { $('q').value = chip.textContent; $('searchForm').requestSubmit(); };
+});
+
+$('quality').onchange = async () => {
+  await api('/api/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ quality: $('quality').value })
+  });
+};
+
+async function poll() {
+  try {
+    const s = await api('/api/state');
+    const p = s.playing || {};
+    $('pulse').className = 'pulse' + (p.active ? ' on' : '');
+    if (p.active) {
+      $('nowTitle').textContent = p.title;
+      $('nowMeta').textContent = p.renderer + ' · ' + p.seconds + 's';
+      $('stopBtn').disabled = false;
+    } else if ($('stopBtn').disabled === false) {
+      $('nowTitle').textContent = 'Nothing playing';
+      $('nowMeta').textContent = '';
+      $('stopBtn').disabled = true;
+    }
+  } catch (e) { /* server gone */ }
+}
+
+(async function init() {
+  const s = await api('/api/state');
+  $('ver').textContent = 'v' + s.version;
+  $('quality').value = s.settings.quality || '720';
+  if (!s.ready) {
+    showBanner('<b>Missing files.</b> Put <code>' + escapeHtml((s.missing || []).join('</code> and <code>')) +
+      '</code> next to SmarterTubeWin.exe, or download the full package that already includes them.');
+  }
+  const params = new URLSearchParams(location.search);
+  const q = params.get('q');
+  if (q) { $('q').value = q; $('searchForm').requestSubmit(); }
+  else { $('hint').textContent = 'Search for anything on YouTube.'; }
+  setInterval(poll, 2000);
+})();
+</script>
+</body>
+</html>
