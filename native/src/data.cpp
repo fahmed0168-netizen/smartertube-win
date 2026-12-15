@@ -239,6 +239,8 @@ std::string deviceId() {
     return buf;
 }
 
+bool isVideoId(const std::string& s);
+
 std::string pickStr(const JVal& v, std::initializer_list<const char*> keys) {
     for (const char* k : keys) {
         const JVal* m = v.get(k);
@@ -261,12 +263,52 @@ std::string titleOf(const JVal& v) {
             if (t0 && t0->isStr()) return t0->str;
         }
     }
-    const JVal* meta = v.path({"metadata", "lockupMetadataViewModel", "title"});
-    if (meta) {
-        const JVal* c = meta->get("content");
-        if (c && c->isStr()) return c->str;
+    const JVal* lock = v.path({"metadata", "lockupMetadataViewModel", "title"});
+    if (lock) {
+        if (const JVal* c = lock->get("content"); c && c->isStr()) return c->str;
+        if (const JVal* s2 = lock->get("simpleText"); s2 && s2->isStr()) return s2->str;
+    }
+    const JVal* tile = v.path({"metadata", "tileMetadataRenderer", "title"});
+    if (tile) {
+        if (const JVal* s2 = tile->get("simpleText"); s2 && s2->isStr()) return s2->str;
+        if (const JVal* c = tile->get("content"); c && c->isStr()) return c->str;
+        if (const JVal* runs = tile->get("runs"); runs && runs->isArr() && !runs->arr.empty()) {
+            if (const JVal* t0 = runs->arr[0].get("text"); t0 && t0->isStr()) return t0->str;
+        }
+    }
+    if (const JVal* hdr = v.path({"header", "tileHeaderRenderer", "headline"})) {
+        if (const JVal* s2 = hdr->get("simpleText"); s2 && s2->isStr()) return s2->str;
     }
     return "";
+}
+
+// First video id anywhere inside this object, preferring contentId.
+std::string findVideoIdIn(const JVal& v, int depth) {
+    if (depth > 6) return "";
+    if (!v.isObj() && !v.isArr()) return "";
+    if (v.isObj()) {
+        for (const char* k : {"contentId", "videoId", "videoID"}) {
+            if (const JVal* m = v.get(k); m && m->isStr() && isVideoId(m->str)) return m->str;
+        }
+        for (const auto& kv : v.obj) {
+            std::string r = findVideoIdIn(kv.second, depth + 1);
+            if (!r.empty()) return r;
+        }
+        return "";
+    }
+    for (const auto& e : v.arr) {
+        std::string r = findVideoIdIn(e, depth + 1);
+        if (!r.empty()) return r;
+    }
+    return "";
+}
+
+// A video tile: it carries a title and either its own id or the content+metadata
+// pair every YouTube tile renderer uses. Page-level containers have a title but
+// not that pair, so they are skipped instead of swallowing the whole feed.
+bool looksLikeTile(const JVal& v) {
+    if (v.get("contentId") || v.get("videoId")) return true;
+    return v.get("content") && v.get("metadata");
 }
 
 void collectStrings(const JVal& v, std::vector<std::string>& out, int limit) {
@@ -346,8 +388,39 @@ std::string channelOf(const JVal& v, const std::string& title, const std::vector
             if (t0 && t0->isStr()) return t0->str;
         }
     }
+    // TV tiles carry the channel in metadata rows.
+    if (const JVal* rows = v.path({"metadata", "tileMetadataRenderer", "metadataRows"}); rows && rows->isArr()) {
+        for (const auto& row : rows->arr) {
+            if (const JVal* parts = row.get("metadataParts"); parts && parts->isArr()) {
+                for (const auto& part : parts->arr) {
+                    if (const JVal* txt = part.path({"text", "simpleText"}); txt && txt->isStr()) {
+                        std::string cand = txt->str;
+                        if (cand != title && cand.size() > 1 && cand.size() < 60 &&
+                            cand.find("view") == std::string::npos) {
+                            return cand;
+                        }
+                    }
+                }
+            }
+        }
+    }
     for (const auto& s : strs) {
         if (s == title || s.size() < 2 || s.size() > 60) continue;
+        // Skip enum-ish style tokens such as TILE_STYLE_YTLR_DEFAULT.
+        bool enumish = true;
+        for (char c : s) {
+            if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) { enumish = false; break; }
+        }
+        if (enumish) continue;
+        if (s.rfind("http", 0) == 0 || s.find("://") != std::string::npos) continue;
+        if (s.find("/vi/") != std::string::npos) continue;
+        std::string low2 = s;
+        std::transform(low2.begin(), low2.end(), low2.begin(), [](unsigned char c) { return (char)tolower(c); });
+        if (low2.find(" second") != std::string::npos || low2.find(" minute") != std::string::npos ||
+            low2.find(" hour") != std::string::npos || low2.find("view") != std::string::npos ||
+            low2.find(" ago") != std::string::npos || low2.find("subscriber") != std::string::npos) {
+            continue;
+        }
         std::string low = s;
         std::transform(low.begin(), low.end(), low.begin(), [](unsigned char c) { return (char)tolower(c); });
         if (low.find("view") != std::string::npos) continue;
@@ -376,17 +449,10 @@ void walkForVideos(const JVal& v, std::vector<VideoItem>& out, std::set<std::str
     }
     if (!v.isObj()) return;
 
-    std::string id;
-    for (const char* k : {"contentId", "videoId", "videoID"}) {
-        const JVal* m = v.get(k);
-        if (m && m->isStr() && isVideoId(m->str)) {
-            id = m->str;
-            break;
-        }
-    }
-    if (!id.empty() && !seen.count(id)) {
-        std::string title = titleOf(v);
-        if (!title.empty()) {
+    std::string title = titleOf(v);
+    if (!title.empty() && looksLikeTile(v)) {
+        std::string id = findVideoIdIn(v, 0);
+        if (!id.empty() && !seen.count(id)) {
             std::vector<std::string> strs;
             collectStrings(v, strs, 60);
             VideoItem it;
@@ -414,7 +480,7 @@ void walkForVideos(const JVal& v, std::vector<VideoItem>& out, std::set<std::str
             seen.insert(id);
             out.push_back(it);
         }
-        return; // matched: do not descend, avoids duplicates
+        if (!id.empty()) return; // handled this tile, do not descend further
     }
     for (const auto& kv : v.obj) walkForVideos(kv.second, out, seen, depth + 1);
 }

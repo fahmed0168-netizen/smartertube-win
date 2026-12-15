@@ -6,6 +6,10 @@
 #include <windows.h>
 #include <gdiplus.h>
 
+#include <cstdio>
+#include <string>
+#include <vector>
+
 #include "data.h"
 #include "task.h"
 #include "ui.h"
@@ -46,6 +50,35 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int showCmd) {
     logLine("SmarterTube native starting");
 
     loadSettings();
+
+    // Debug aid: parse a saved InnerTube response and print what came out.
+    if (wcsstr(GetCommandLineW(), L"--parse-feed")) {
+        int argc = 0;
+        LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        std::string path;
+        for (int i = 0; i < argc; ++i) {
+            if (wcsncmp(argv[i], L"--parse-feed", 12) == 0 && i + 1 < argc) path = wideToUtf8(argv[i + 1]);
+        }
+        if (!path.empty()) {
+            std::string raw;
+            HANDLE h = CreateFileW(utf8ToWide(path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                   0, nullptr);
+            if (h != INVALID_HANDLE_VALUE) {
+                char buf[8192];
+                DWORD got = 0;
+                while (ReadFile(h, buf, sizeof buf, &got, nullptr) && got > 0) raw.append(buf, got);
+                CloseHandle(h);
+            }
+            std::vector<VideoItem> items = parseFeedJson(raw);
+            printf("parsed %d items from %s\n", (int)items.size(), path.c_str());
+            for (size_t i = 0; i < items.size() && i < 4; ++i) {
+                printf("  %s | %s | %s | %ds | %lld views\n", items[i].id.c_str(), items[i].title.c_str(),
+                       items[i].channel.c_str(), items[i].duration, items[i].views);
+            }
+            return 0;
+        }
+    }
+
     startGdiplus();
 
     HWND hwnd = uiCreateWindow(inst, showCmd);
