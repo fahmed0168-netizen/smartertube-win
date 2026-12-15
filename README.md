@@ -12,11 +12,13 @@ process control.
 
 ## Status
 
-Early. v0.1 does search and playback. Sign-in, subscriptions and history are the next stage.
+Early but usable. Search and playback work. Sign-in, the home feed, subscriptions and history are in as an optional
+step; the player controls inside the page come next.
 
 ## What it does today
 
 - Search YouTube and play results in mpv.
+- Optional sign-in with your own YouTube account, then your home feed, subscriptions and history.
 - Asks YouTube for **H.264 (avc1)** streams only, up to the quality you pick (720p by default). That matters on old
   graphics cards: a GeForce 210 can decode H.264 in hardware but not VP9 or AV1, and Chromium will not use hardware
   decoding on a DirectX 10.1 card at all.
@@ -38,6 +40,33 @@ Early. v0.1 does search and playback. Sign-in, subscriptions and history are the
 The console window is deliberate: it shows what the app is doing and where the log is, which makes problems easy to
 report.
 
+## Sign in (optional)
+
+The app works without an account. Signing in adds your home feed, subscriptions and history.
+
+1. Press **Sign in** in the top right. A short code appears, for example `XGSS-MRSZ`.
+2. Open <https://www.google.com/device> on any device, type the code, pick your Google account, allow access.
+3. The app notices within a few seconds and the Home / Subscriptions / History tabs appear.
+
+**No password is ever typed into this app.** It uses Google's device-code flow for TVs, the same route SmartTube
+uses.
+
+What the token can do: it is a normal YouTube account authorisation, so it grants everything YouTube grants to a TV
+app: read subscriptions, history and playlists, and also like, subscribe and edit playlists. This app only reads.
+The consent screen will say something like "Manage your YouTube account". Google does not offer a read-only YouTube
+scope to this client, so there is no narrower option to request.
+
+How it is stored: the refresh token is encrypted with Windows DPAPI in `%LOCALAPPDATA%\SmarterTubeWin\auth.bin`,
+which means only your Windows user on this machine can decrypt it. It is not in the repository, not in the log, and
+not sent anywhere except to Google. The short-lived access token is kept in memory only.
+
+How to undo it: press **Sign out** in the app, which deletes the file. Or revoke it at
+<https://myaccount.google.com> -> Security -> Third-party access, which kills the token immediately.
+
+The risk: third-party YouTube clients break YouTube's Terms of Service, and Google can rate-limit or act on an
+account that uses one. That is the same trade SmartTube, NewPipe and FreeTube users make. If you would rather not
+take it, use the app signed out.
+
 ## Keys while a video plays
 
 The video opens in its own mpv window:
@@ -58,6 +87,9 @@ SmarterTubeWin.exe     Go program: local HTTP server, JSON API, process control
 web/index.html         the interface, served from 127.0.0.1 only
 mpv\mpv.exe            player (hardware decode via DXVA2 when available)
 bin\yt-dlp.exe         YouTube extractor: search results and stream URLs
+
+Search goes through yt-dlp because it tracks YouTube's changes for a living. The signed-in feeds go through
+YouTube's own InnerTube API with the token, because yt-dlp has no way to use an outside token.
 ```
 
 The server listens on `127.0.0.1` with a random port, so nothing is reachable from the network. No telemetry, no
@@ -81,10 +113,9 @@ GOOS=windows GOARCH=amd64 go build -ldflags "-s -w" -o SmarterTubeWin.exe .
 
 ## Roadmap
 
-- **v0.2** opt-in sign-in with Google's TV device-code flow (a code typed at google.com/device; no password is ever
-  asked for here), then the signed-in home feed, subscriptions and history. The refresh token is stored encrypted with
-  Windows DPAPI.
-- Later: in-page playback controls, playlists, channel pages, in-app updates.
+- **v0.1** search and playback.
+- **v0.2** optional sign-in (TV device-code flow, token sealed with DPAPI), home feed, subscriptions, history.
+- Later: in-page playback controls, playlists, channel pages, channel and playlist URLs, in-app updates.
 
 ## Credits and licence
 

@@ -13,34 +13,27 @@
     --text: #e8ecf3;
     --muted: #98a2b3;
     --accent: #ff4d4d;
-    --accent-2: #ffb020;
     --ok: #3ecf8e;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   body {
-    background: var(--bg);
-    color: var(--text);
+    background: var(--bg); color: var(--text);
     font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-    display: flex;
-    flex-direction: column;
-    min-height: 100vh;
+    display: flex; flex-direction: column; min-height: 100vh;
   }
   header {
     position: sticky; top: 0; z-index: 10;
-    background: rgba(15,17,21,.92);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--line);
-    padding: 12px 18px;
+    background: rgba(15,17,21,.94); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line); padding: 12px 18px;
     display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
   }
   .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; letter-spacing: .2px; }
   .dot { width: 12px; height: 12px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 0 3px rgba(255,77,77,.15); }
   .brand small { color: var(--muted); font-weight: 500; font-size: 11px; margin-left: 4px; }
-  form.search { display: flex; flex: 1 1 320px; gap: 8px; min-width: 240px; }
+  form.search { display: flex; flex: 1 1 300px; gap: 8px; min-width: 220px; }
   input[type=search] {
-    flex: 1; min-width: 0;
-    background: var(--panel); color: var(--text);
+    flex: 1; min-width: 0; background: var(--panel); color: var(--text);
     border: 1px solid var(--line); border-radius: 9px;
     padding: 10px 13px; font-size: 15px; outline: none;
   }
@@ -54,18 +47,25 @@
   button:hover { background: #262b36; border-color: #333a48; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   button.primary:hover { background: #ff6262; }
+  button.ghost { background: transparent; }
   button:disabled { opacity: .5; cursor: default; }
-  .spacer { flex: 1; }
   .control { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
   select {
     background: var(--panel); color: var(--text);
     border: 1px solid var(--line); border-radius: 8px;
     padding: 8px 10px; font-size: 13px; outline: none;
   }
+  nav.tabs { display: none; gap: 6px; padding: 10px 18px 0; }
+  nav.tabs.show { display: flex; }
+  .tab {
+    padding: 8px 14px; border-radius: 999px; font-size: 13.5px;
+    color: var(--muted); background: transparent; border: 1px solid transparent;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.on { background: var(--panel-2); border-color: var(--line); color: var(--text); }
   main { flex: 1; padding: 18px; }
   .banner {
-    display: none;
-    margin: 0 0 16px; padding: 12px 14px;
+    display: none; margin: 0 0 16px; padding: 12px 14px;
     border: 1px solid #5a2a2a; background: #241416; color: #ffd7d7;
     border-radius: 10px; font-size: 14px;
   }
@@ -74,10 +74,10 @@
   .banner code { background: rgba(255,255,255,.06); padding: 1px 5px; border-radius: 5px; }
   .banner pre { margin: 8px 0 0; white-space: pre-wrap; font-size: 12px; color: #c9d3e0; }
   .hint { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
-  .grid {
-    display: grid; gap: 16px;
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 18px; }
+  .chip { padding: 7px 12px; font-size: 13px; border-radius: 999px; color: var(--muted); }
+  .chip:hover { color: var(--text); }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
   .card {
     background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
     overflow: hidden; cursor: pointer; display: flex; flex-direction: column;
@@ -95,17 +95,13 @@
   .meta { padding: 10px 12px 13px; display: flex; flex-direction: column; gap: 4px; }
   .title { font-size: 14px; font-weight: 600; line-height: 1.32; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 18px; }
-  .chip { padding: 7px 12px; font-size: 13px; border-radius: 999px; color: var(--muted); }
-  .chip:hover { color: var(--text); }
   .empty { color: var(--muted); text-align: center; padding: 60px 20px; font-size: 15px; }
   .skeleton { border-radius: 12px; background: linear-gradient(90deg,#171a21,#1d222b,#171a21); background-size: 200% 100%; animation: sh 1.2s linear infinite; aspect-ratio: 16/11; }
   @keyframes sh { from { background-position: 200% 0 } to { background-position: -200% 0 } }
   footer {
-    position: sticky; bottom: 0;
-    background: rgba(23,26,33,.96); backdrop-filter: blur(8px);
-    border-top: 1px solid var(--line);
-    padding: 10px 18px; display: flex; gap: 12px; align-items: center; font-size: 13px;
+    position: sticky; bottom: 0; background: rgba(23,26,33,.96); backdrop-filter: blur(8px);
+    border-top: 1px solid var(--line); padding: 10px 18px;
+    display: flex; gap: 12px; align-items: center; font-size: 13px;
   }
   .now { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
   .pulse { width: 9px; height: 9px; border-radius: 50%; background: #444; flex: none; }
@@ -113,10 +109,32 @@
   .now-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .now-meta { color: var(--muted); white-space: nowrap; }
   .keys { color: var(--muted); font-size: 12px; }
-  kbd {
-    background: #232833; border: 1px solid #313846; border-bottom-width: 2px;
-    border-radius: 5px; padding: 1px 5px; font: 11px/1.4 ui-monospace, Consolas, monospace;
+  kbd { background: #232833; border: 1px solid #313846; border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; font: 11px/1.4 ui-monospace, Consolas, monospace; }
+
+  /* sign-in sheet */
+  .scrim {
+    position: fixed; inset: 0; background: rgba(5,7,10,.72);
+    display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px;
   }
+  .scrim.show { display: flex; }
+  .sheet {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    width: 460px; max-width: 100%; padding: 24px; box-shadow: 0 24px 60px rgba(0,0,0,.5);
+  }
+  .sheet h2 { margin: 0 0 6px; font-size: 19px; }
+  .sheet p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+  .code {
+    font: 700 30px/1.2 ui-monospace, Consolas, monospace; letter-spacing: 3px;
+    text-align: center; padding: 16px; border-radius: 12px;
+    background: #0b0d11; border: 1px dashed #3a4152; margin: 6px 0 14px; user-select: all;
+  }
+  .steps { margin: 0 0 16px; padding-left: 20px; color: var(--text); font-size: 14px; }
+  .steps li { margin-bottom: 6px; }
+  .steps a { color: #7cc4ff; }
+  .status { font-size: 13px; color: var(--muted); min-height: 20px; margin-bottom: 12px; }
+  .status.err { color: #ff9d9d; }
+  .row { display: flex; gap: 10px; justify-content: flex-end; }
+  .who { color: var(--muted); font-size: 13px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -126,7 +144,10 @@
     <input id="q" type="search" placeholder="Search YouTube" autocomplete="off" autofocus>
     <button class="primary" type="submit">Search</button>
   </form>
-  <div class="spacer"></div>
+  <div class="control" id="acct">
+    <span class="who" id="who"></span>
+    <button type="button" id="signinBtn">Sign in</button>
+  </div>
   <label class="control">Quality
     <select id="quality">
       <option value="1080">1080p</option>
@@ -137,6 +158,12 @@
   </label>
   <button type="button" id="updateBtn" title="Update the yt-dlp extractor">Update yt-dlp</button>
 </header>
+
+<nav class="tabs" id="tabs">
+  <button class="tab on" data-tab="home">Home</button>
+  <button class="tab" data-tab="subs">Subscriptions</button>
+  <button class="tab" data-tab="history">History</button>
+</nav>
 
 <main>
   <div class="banner" id="banner"></div>
@@ -161,10 +188,29 @@
   <button type="button" id="stopBtn" disabled>Stop</button>
 </footer>
 
+<div class="scrim" id="scrim">
+  <div class="sheet">
+    <h2>Sign in to YouTube</h2>
+    <p id="sheetIntro">No password is typed here. You enter a short code on Google's page, on this PC or your phone.</p>
+    <div class="code" id="codeBox">...</div>
+    <ol class="steps">
+      <li>Open <a id="deviceLink" href="https://www.google.com/device" target="_blank" rel="noreferrer">google.com/device</a></li>
+      <li>Type the code above</li>
+      <li>Choose your Google account and allow access</li>
+    </ol>
+    <div class="status" id="signinStatus">Waiting for you to approve...</div>
+    <div class="row">
+      <button type="button" class="ghost" id="cancelSignin">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const $ = (id) => document.getElementById(id);
 const grid = $('grid');
 const banner = $('banner');
+let currentTab = 'home';
+let pollTimer = null;
 
 function showBanner(html, info) {
   banner.innerHTML = html;
@@ -185,6 +231,9 @@ function fmtViews(v) {
   if (v >= 1e3) return Math.round(v / 1e3) + 'K views';
   return v + ' views';
 }
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 
 function skeletons(n) {
   grid.innerHTML = '';
@@ -199,7 +248,7 @@ function render(items) {
   $('chips').style.display = 'none';
   grid.innerHTML = '';
   if (!items || !items.length) {
-    grid.innerHTML = '<div class="empty">Nothing found.</div>';
+    grid.innerHTML = '<div class="empty">Nothing here.</div>';
     return;
   }
   for (const it of items) {
@@ -207,23 +256,19 @@ function render(items) {
     card.className = 'card';
     card.innerHTML = `
       <div class="thumb">
-        <img loading="lazy" src="${it.thumb}" alt="">
+        <img loading="lazy" src="${escapeHtml(it.thumb)}" alt="">
         ${it.live ? '<span class="badge live">LIVE</span>'
                   : (it.duration ? `<span class="badge">${fmtDur(it.duration)}</span>` : '')}
       </div>
       <div class="meta">
-        <div class="title">${escapeHtml(it.title || '')}</div>
-        <div class="sub">${escapeHtml(it.channel || '')}</div>
+        <div class="title">${escapeHtml(it.title)}</div>
+        <div class="sub">${escapeHtml(it.channel)}</div>
         <div class="sub">${fmtViews(it.views)}</div>
       </div>`;
     card.querySelector('img').onerror = (e) => { e.target.style.visibility = 'hidden'; };
     card.onclick = () => play(it, card);
     grid.appendChild(card);
   }
-}
-
-function escapeHtml(s) {
-  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
 async function api(path, opts) {
@@ -233,8 +278,6 @@ async function api(path, opts) {
 
 async function play(item, card) {
   hideBanner();
-  const prev = document.querySelector('.card.busy');
-  if (prev) prev.classList.remove('busy');
   card.style.outline = '2px solid var(--accent)';
   $('nowTitle').textContent = 'Starting: ' + item.title;
   $('nowMeta').textContent = '';
@@ -246,7 +289,7 @@ async function play(item, card) {
   card.style.outline = '';
   if (!r.ok) {
     showBanner('<b>Could not play that.</b><br>' + escapeHtml(r.error || 'unknown error') +
-      '<br><br>Try another quality setting, or press Update yt-dlp. The full log is in the black window.');
+      '<br><br>Try another quality setting, or press Update yt-dlp. The log is in the black window.');
     $('nowTitle').textContent = 'Nothing playing';
     return;
   }
@@ -289,10 +332,6 @@ $('updateBtn').onclick = async () => {
   showBanner('<b>yt-dlp update</b><pre>' + escapeHtml(r.output || (r.ok ? 'already current' : 'failed')) + '</pre>', true);
 };
 
-document.querySelectorAll('.chip').forEach(chip => {
-  chip.onclick = () => { $('q').value = chip.textContent; $('searchForm').requestSubmit(); };
-});
-
 $('quality').onchange = async () => {
   await api('/api/settings', {
     method: 'POST',
@@ -300,6 +339,96 @@ $('quality').onchange = async () => {
     body: JSON.stringify({ quality: $('quality').value })
   });
 };
+
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.onclick = () => { $('q').value = chip.textContent; $('searchForm').requestSubmit(); };
+});
+
+// --- sign in --------------------------------------------------------------
+
+function closeSheet() {
+  $('scrim').className = 'scrim';
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  api('/api/signin/cancel', { method: 'POST' });
+}
+
+$('cancelSignin').onclick = closeSheet;
+$('scrim').onclick = (e) => { if (e.target === $('scrim')) closeSheet(); };
+
+$('signinBtn').onclick = async () => {
+  if ($('signinBtn').dataset.mode === 'out') {
+    if (!confirm('Sign out and delete the saved sign-in?')) return;
+    await api('/api/signout', { method: 'POST' });
+    await refreshAccount();
+    return;
+  }
+  $('codeBox').textContent = '...';
+  $('signinStatus').textContent = 'Asking Google for a code...';
+  $('signinStatus').className = 'status';
+  $('scrim').className = 'scrim show';
+  const r = await api('/api/signin/start', { method: 'POST' });
+  if (!r.ok) {
+    $('signinStatus').textContent = r.error || 'Could not start sign-in.';
+    $('signinStatus').className = 'status err';
+    return;
+  }
+  $('codeBox').textContent = r.user_code;
+  $('deviceLink').href = r.verification_url || 'https://www.google.com/device';
+  $('deviceLink').textContent = (r.verification_url || 'https://www.google.com/device').replace('https://', '');
+  $('signinStatus').textContent = 'Waiting for you to approve...';
+  const every = Math.max(r.interval || 5, 3) * 1000;
+  pollTimer = setInterval(async () => {
+    const p = await api('/api/signin/poll');
+    if (p.status === 'done') {
+      clearInterval(pollTimer); pollTimer = null;
+      $('signinStatus').textContent = 'Signed in' + (p.account ? ' as ' + p.account : '') + '.';
+      setTimeout(() => { $('scrim').className = 'scrim'; }, 900);
+      await refreshAccount();
+      loadTab('home');
+    } else if (p.status === 'error') {
+      clearInterval(pollTimer); pollTimer = null;
+      $('signinStatus').textContent = p.error || 'Sign-in failed.';
+      $('signinStatus').className = 'status err';
+    }
+  }, every);
+};
+
+async function refreshAccount() {
+  const a = await api('/api/account');
+  if (a.signed_in) {
+    $('who').textContent = a.account || 'signed in';
+    $('who').title = a.account || 'signed in';
+    $('signinBtn').textContent = 'Sign out';
+    $('signinBtn').dataset.mode = 'out';
+    $('tabs').className = 'tabs show';
+  } else {
+    $('who').textContent = '';
+    $('signinBtn').textContent = 'Sign in';
+    $('signinBtn').dataset.mode = 'in';
+    $('tabs').className = 'tabs';
+  }
+}
+
+document.querySelectorAll('.tab').forEach(t => {
+  t.onclick = () => loadTab(t.dataset.tab);
+});
+
+async function loadTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === tab));
+  hideBanner();
+  $('hint').textContent = tab === 'home' ? 'Your home feed' : (tab === 'subs' ? 'Your subscriptions' : 'Watch history');
+  $('chips').style.display = 'none';
+  skeletons(10);
+  const r = await api('/api/feed?tab=' + encodeURIComponent(tab));
+  if (!r.ok) {
+    grid.innerHTML = '';
+    showBanner('<b>Could not load that feed.</b><br>' + escapeHtml(r.error || '') +
+      '<br><br>The response was saved to the logs folder so it can be fixed.');
+    return;
+  }
+  render(r.items);
+}
 
 async function poll() {
   try {
@@ -326,9 +455,11 @@ async function poll() {
     showBanner('<b>Missing files.</b> Put <code>' + escapeHtml((s.missing || []).join('</code> and <code>')) +
       '</code> next to SmarterTubeWin.exe, or download the full package that already includes them.');
   }
+  await refreshAccount();
   const params = new URLSearchParams(location.search);
   const q = params.get('q');
   if (q) { $('q').value = q; $('searchForm').requestSubmit(); }
+  else if (s.signed_in) { loadTab('home'); }
   else { $('hint').textContent = 'Search for anything on YouTube.'; }
   setInterval(poll, 2000);
 })();

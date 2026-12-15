@@ -23,7 +23,7 @@ import (
 
 const (
 	appName    = "SmarterTubeWin"
-	appVersion = "0.1.0"
+	appVersion = "0.2.0"
 )
 
 //go:embed web/index.html
@@ -54,6 +54,7 @@ func main() {
 	logf("app root: %s", appRoot)
 	logf("data dir: %s", dataDir)
 	loadSettings()
+	loadToken()
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
 	if err != nil {

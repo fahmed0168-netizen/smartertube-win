@@ -79,16 +79,18 @@ func routes() http.Handler {
 			return
 		}
 		writeJSON(w, map[string]any{
-			"app":      appName,
-			"version":  appVersion,
-			"ready":    len(missingDeps()) == 0,
-			"missing":  missingDeps(),
-			"settings": settings,
-			"playing":  playing(),
-			"log":      logPath,
-			"root":     appRoot,
-			"mpv":      mpvPath(),
-			"ytdlp":    ytdlpPath(),
+			"app":       appName,
+			"version":   appVersion,
+			"ready":     len(missingDeps()) == 0,
+			"missing":   missingDeps(),
+			"settings":  settings,
+			"playing":   playing(),
+			"signed_in": signedIn(),
+			"account":   accountLabel(),
+			"log":       logPath,
+			"root":      appRoot,
+			"mpv":       mpvPath(),
+			"ytdlp":     ytdlpPath(),
 		})
 	})
 
@@ -167,6 +169,90 @@ func routes() http.Handler {
 		msg, err := updateYtdlp()
 		ok := err == nil
 		writeJSON(w, map[string]any{"ok": ok, "output": msg})
+	})
+
+	mux.HandleFunc("/api/account", func(w http.ResponseWriter, r *http.Request) {
+		if !allow(w, r, "GET") {
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "signed_in": signedIn(), "account": accountLabel()})
+	})
+
+	mux.HandleFunc("/api/signin/start", func(w http.ResponseWriter, r *http.Request) {
+		if !allow(w, r, "POST") {
+			return
+		}
+		flow, err := startSignIn()
+		if err != nil {
+			writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, map[string]any{
+			"ok":               true,
+			"user_code":        flow.UserCode,
+			"verification_url": flow.VerificationURL,
+			"expires_in":       flow.ExpiresIn,
+			"interval":         flow.Interval,
+		})
+	})
+
+	mux.HandleFunc("/api/signin/poll", func(w http.ResponseWriter, r *http.Request) {
+		if !allow(w, r, "GET") {
+			return
+		}
+		res := pollSignIn()
+		out := map[string]any{"ok": res.Status != "error", "status": res.Status, "account": res.Account}
+		if res.Error != "" {
+			out["error"] = res.Error
+		}
+		writeJSON(w, out)
+	})
+
+	mux.HandleFunc("/api/signin/cancel", func(w http.ResponseWriter, r *http.Request) {
+		if !allow(w, r, "POST") {
+			return
+		}
+		auth.mu.Lock()
+		auth.flow = nil
+		auth.mu.Unlock()
+		writeJSON(w, map[string]any{"ok": true})
+	})
+
+	mux.HandleFunc("/api/signout", func(w http.ResponseWriter, r *http.Request) {
+		if !allow(w, r, "POST") {
+			return
+		}
+		signOut()
+		writeJSON(w, map[string]any{"ok": true})
+	})
+
+	// Feeds that need the account: home, subscriptions, history.
+	mux.HandleFunc("/api/feed", func(w http.ResponseWriter, r *http.Request) {
+		if !allow(w, r, "GET") {
+			return
+		}
+		tab := r.URL.Query().Get("tab")
+		ids := map[string]string{
+			"home":    "FEwhat_to_watch",
+			"subs":    "FEsubscriptions",
+			"history": "FEhistory",
+		}
+		id, ok := ids[tab]
+		if !ok {
+			writeJSON(w, map[string]any{"ok": false, "error": "unknown tab"})
+			return
+		}
+		token, err := accessToken()
+		if err != nil {
+			writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		items, err := browse(id, token)
+		if err != nil {
+			writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "items": items, "tab": tab})
 	})
 
 	mux.HandleFunc("/api/log", func(w http.ResponseWriter, r *http.Request) {
