@@ -1263,6 +1263,14 @@ void ensureVideoChild(HWND parent) {
 
 void placeVideoChild() {
     if (!A.videoChild) return;
+    // Recompute layout for the current view first: the rects still hold the
+    // previous view's geometry when this is called right after a view switch,
+    // which would size the video host to a 1x1 window.
+    if (A.hwnd) {
+        RECT cr{};
+        GetClientRect(A.hwnd, &cr);
+        if (cr.right > 0 && cr.bottom > 0) g_rects = computeLayout(cr.right, cr.bottom);
+    }
     if (A.view == View::Grid || A.sheetOpen) {
         ShowWindow(A.videoChild, SW_HIDE);
         return;
