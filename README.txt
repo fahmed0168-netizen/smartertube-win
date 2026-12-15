@@ -69,9 +69,13 @@ Press "Update yt-dlp" in the top right. If that fails, download the newest
 yt-dlp.exe from https://github.com/yt-dlp/yt-dlp/releases and put it in the
 bin folder, replacing the old one.
 
-Logs are in %LOCALAPPDATA%\SmarterTubeWin\logs\ - smartertube.log, plus the
-last response for each feed (feed-FEhome.json and so on) if a feed fails.
-Send those if you report a problem.
+Logs are in %LOCALAPPDATA%\SmarterTubeWin\logs\ :
+  smartertube.log                  what the app did
+  feed-FEwhat_to_watch.json        last home feed response
+  feed-FEsubscriptions.json        last subscriptions response
+  feed-FEhistory.json              last history response
+  mpv-*.log                        player logs
+If a feed fails, send the matching feed file with smartertube.log.
 
 
 WHAT THIS IS NOT
